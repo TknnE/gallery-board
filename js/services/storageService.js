@@ -2,109 +2,199 @@
   "use strict";
 
   const GalleryApp = (global.GalleryApp = global.GalleryApp || {});
-  const { STORAGE_KEY, INITIAL_POSTS } = GalleryApp.config;
-  const { generateId } = GalleryApp.utils;
+  const { FIRESTORE_COLLECTION, INITIAL_POSTS } = GalleryApp.config;
+  const { firebaseService } = GalleryApp;
 
   /**
-   * 게시글 데이터 저장소 서비스 (현재: Local Storage 구현)
+   * 게시글 데이터 저장소 서비스 (Firebase Firestore 구현)
    *
-   * 추후 Firebase Firestore 연동 시:
-   * - 모든 메서드가 이미 Promise(async)를 반환하므로,
-   *   이 파일 내부 구현만 Firestore CRUD(getDocs, getDoc, addDoc, updateDoc, deleteDoc)로
-   *   교체하면 UI 코드(app.js)를 거의 수정하지 않고 전환할 수 있습니다.
+   * - 모든 사용자가 동일한 posts 컬렉션을 조회·작성·수정·삭제할 수 있습니다.
+   * - subscribePosts()를 통해 실시간 변경 사항을 즉시 화면에 반영합니다.
    */
-  function readRawPosts() {
-    try {
-      const raw = global.localStorage.getItem(STORAGE_KEY);
-      if (raw === null) {
-        const seeded = INITIAL_POSTS.map((post) => ({ ...post }));
-        writeRawPosts(seeded);
-        return seeded;
-      }
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (error) {
-      console.error("Local Storage 읽기 오류:", error);
-      return INITIAL_POSTS.map((post) => ({ ...post }));
-    }
+  function getPostsCollection() {
+    return firebaseService.getDb().collection(FIRESTORE_COLLECTION);
   }
 
-  function writeRawPosts(posts) {
-    try {
-      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
-    } catch (error) {
-      console.error("Local Storage 저장 오류:", error);
-      throw new Error("브라우저 저장 공간에 데이터를 저장하지 못했습니다.");
+  function normalizeTimestamp(value) {
+    if (!value) return null;
+    if (typeof value.toDate === "function") {
+      return value.toDate().toISOString();
     }
+    if (value instanceof Date) {
+      return value.toISOString();
+    }
+    if (typeof value === "string") {
+      return value;
+    }
+    return null;
   }
 
-  function sortByNewest(posts) {
-    return posts.slice().sort((a, b) => {
-      const timeA = new Date(a.createdAt || 0).getTime();
-      const timeB = new Date(b.createdAt || 0).getTime();
-      return timeB - timeA;
-    });
+  function mapDocument(doc) {
+    const data = doc.data({ serverTimestamps: "estimate" }) || {};
+    return {
+      id: doc.id,
+      title: typeof data.title === "string" ? data.title : "",
+      content: typeof data.content === "string" ? data.content : "",
+      imageUrl: typeof data.imageUrl === "string" ? data.imageUrl : "",
+      imagePublicId: data.imagePublicId ?? null,
+      authorId: data.authorId ?? null,
+      createdAt: normalizeTimestamp(data.createdAt),
+      updatedAt: normalizeTimestamp(data.updatedAt),
+    };
+  }
+
+  function toFriendlyError(error, fallbackMessage) {
+    const code = error && error.code ? String(error.code) : "";
+    if (code === "permission-denied") {
+      return new Error("Firestore 접근 권한이 없습니다. 보안 규칙을 확인해 주세요.");
+    }
+    if (code === "unavailable") {
+      return new Error("Firestore 서버에 연결할 수 없습니다. 네트워크 상태를 확인해 주세요.");
+    }
+    if (code === "not-found") {
+      return new Error("요청한 게시글을 찾을 수 없습니다.");
+    }
+    return new Error((error && error.message) || fallbackMessage);
   }
 
   const storageService = {
     async getPosts() {
-      return sortByNewest(readRawPosts());
+      try {
+        const snapshot = await getPostsCollection()
+          .orderBy("createdAt", "desc")
+          .get();
+        return snapshot.docs.map(mapDocument);
+      } catch (error) {
+        console.error("Firestore 게시글 목록 조회 오류:", error);
+        throw toFriendlyError(error, "게시글 목록을 불러오지 못했습니다.");
+      }
+    },
+
+    subscribePosts(onUpdate, onError) {
+      try {
+        return getPostsCollection()
+          .orderBy("createdAt", "desc")
+          .onSnapshot(
+            (snapshot) => {
+              const posts = snapshot.docs.map(mapDocument);
+              onUpdate(posts);
+            },
+            (error) => {
+              console.error("Firestore 실시간 구독 오류:", error);
+              if (typeof onError === "function") {
+                onError(toFriendlyError(error, "게시글을 실시간으로 불러오지 못했습니다."));
+              }
+            }
+          );
+      } catch (error) {
+        console.error("Firestore 초기화 오류:", error);
+        if (typeof onError === "function") {
+          onError(toFriendlyError(error, "Firestore 연결에 실패했습니다."));
+        }
+        return function noop() {};
+      }
     },
 
     async getPostById(id) {
-      const posts = readRawPosts();
-      return posts.find((post) => post.id === id) || null;
+      if (!id) return null;
+      try {
+        const doc = await getPostsCollection().doc(id).get();
+        if (!doc.exists) return null;
+        return mapDocument(doc);
+      } catch (error) {
+        console.error("Firestore 게시글 상세 조회 오류:", error);
+        throw toFriendlyError(error, "게시글을 불러오지 못했습니다.");
+      }
     },
 
     async createPost({ title, content, imageUrl, imagePublicId = null, authorId = null }) {
-      const posts = readRawPosts();
-      const newPost = {
-        id: generateId(),
-        title: title.trim(),
-        content: content.trim(),
-        imageUrl,
-        imagePublicId,
-        authorId,
-        createdAt: new Date().toISOString(),
-        updatedAt: null,
-      };
-      posts.unshift(newPost);
-      writeRawPosts(posts);
-      return newPost;
+      try {
+        const FieldValue = firebaseService.getFieldValue();
+        const payload = {
+          title: title.trim(),
+          content: content.trim(),
+          imageUrl,
+          imagePublicId,
+          authorId,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: null,
+        };
+
+        const docRef = await getPostsCollection().add(payload);
+        const createdDoc = await docRef.get();
+        return mapDocument(createdDoc);
+      } catch (error) {
+        console.error("Firestore 게시글 생성 오류:", error);
+        throw toFriendlyError(error, "게시글을 저장하지 못했습니다.");
+      }
     },
 
     async updatePost(id, { title, content, imageUrl, imagePublicId = null }) {
-      const posts = readRawPosts();
-      const index = posts.findIndex((post) => post.id === id);
-      if (index === -1) return null;
+      if (!id) return null;
+      try {
+        const FieldValue = firebaseService.getFieldValue();
+        const docRef = getPostsCollection().doc(id);
+        const existing = await docRef.get();
+        if (!existing.exists) return null;
 
-      const updatedPost = {
-        ...posts[index],
-        title: title.trim(),
-        content: content.trim(),
-        imageUrl,
-        imagePublicId,
-        updatedAt: new Date().toISOString(),
-      };
+        await docRef.update({
+          title: title.trim(),
+          content: content.trim(),
+          imageUrl,
+          imagePublicId,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
 
-      posts[index] = updatedPost;
-      writeRawPosts(posts);
-      return updatedPost;
+        const updatedDoc = await docRef.get();
+        return mapDocument(updatedDoc);
+      } catch (error) {
+        console.error("Firestore 게시글 수정 오류:", error);
+        throw toFriendlyError(error, "게시글을 수정하지 못했습니다.");
+      }
     },
 
     async deletePost(id) {
-      const posts = readRawPosts();
-      const filtered = posts.filter((post) => post.id !== id);
-      if (filtered.length === posts.length) return false;
+      if (!id) return false;
+      try {
+        const docRef = getPostsCollection().doc(id);
+        const existing = await docRef.get();
+        if (!existing.exists) return false;
 
-      writeRawPosts(filtered);
-      return true;
+        await docRef.delete();
+        return true;
+      } catch (error) {
+        console.error("Firestore 게시글 삭제 오류:", error);
+        throw toFriendlyError(error, "게시글을 삭제하지 못했습니다.");
+      }
     },
 
     async resetToSamplePosts() {
-      const seeded = INITIAL_POSTS.map((post) => ({ ...post }));
-      writeRawPosts(seeded);
-      return sortByNewest(seeded);
+      try {
+        const db = firebaseService.getDb();
+        const Timestamp = firebaseService.getTimestamp();
+        const collection = getPostsCollection();
+        const batch = db.batch();
+
+        INITIAL_POSTS.forEach((post) => {
+          const docRef = collection.doc();
+          const createdDate = new Date(post.createdAt);
+          batch.set(docRef, {
+            title: post.title,
+            content: post.content,
+            imageUrl: post.imageUrl,
+            imagePublicId: post.imagePublicId ?? null,
+            authorId: post.authorId ?? null,
+            createdAt: Timestamp.fromDate(createdDate),
+            updatedAt: null,
+          });
+        });
+
+        await batch.commit();
+        return await this.getPosts();
+      } catch (error) {
+        console.error("Firestore 샘플 게시글 등록 오류:", error);
+        throw toFriendlyError(error, "샘플 게시글을 불러오지 못했습니다.");
+      }
     },
   };
 

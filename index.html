@@ -51,15 +51,21 @@
         <span id="postCountBadge" class="count-badge">0</span>
       </div>
       <div class="toolbar-right">
-        <span class="storage-indicator" title="현재 브라우저 Local Storage에 저장됩니다">
+        <span class="storage-indicator" title="Firebase Firestore에 실시간 동기화됩니다">
           <span class="status-dot" aria-hidden="true"></span>
-          Local Storage
+          Firebase Firestore
         </span>
       </div>
     </section>
 
+    <!-- 게시글 불러오는 중 표시 -->
+    <section id="loadingState" class="loading-state" aria-live="polite">
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <p class="loading-state-text">게시글을 불러오는 중입니다...</p>
+    </section>
+
     <!-- 갤러리 카드 그리드 (PC 3열, 태블릿 2열, 모바일 1열) -->
-    <section id="galleryGrid" class="gallery-grid" aria-live="polite"></section>
+    <section id="galleryGrid" class="gallery-grid" aria-live="polite" hidden></section>
 
     <!-- 게시글이 없을 때 표시되는 빈 상태 -->
     <section id="emptyState" class="empty-state" hidden>
@@ -82,7 +88,7 @@
   <!-- 푸터 -->
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>Gallery Board &middot; 데이터는 현재 브라우저의 Local Storage에 저장됩니다.</p>
+      <p>Gallery Board &middot; 데이터는 Firebase Firestore에 실시간으로 저장 및 공유됩니다.</p>
     </div>
   </footer>
 
@@ -201,9 +207,14 @@
   <!-- 토스트 알림 -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <!-- Firebase SDK (compat: file:// 및 HTTP 서버 모두 호환) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
   <!-- 모듈 스크립트 (file:// 및 HTTP 서버 모두 호환되도록 순차 로드) -->
   <script src="js/config.js"></script>
   <script src="js/utils.js"></script>
+  <script src="js/services/firebaseService.js"></script>
   <script src="js/services/authService.js"></script>
   <script src="js/services/imageService.js"></script>
   <script src="js/services/storageService.js"></script>

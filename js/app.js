@@ -8,10 +8,13 @@
     activePostId: null,
     selectedImageUrl: "",
     toastTimer: null,
+    isLoading: true,
+    unsubscribePosts: null,
   };
 
   // DOM 요소 참조
   const dom = {
+    loadingState: document.getElementById("loadingState"),
     galleryGrid: document.getElementById("galleryGrid"),
     emptyState: document.getElementById("emptyState"),
     postCountBadge: document.getElementById("postCountBadge"),
@@ -60,12 +63,61 @@
   async function init() {
     renderSampleImagePicker();
     bindEvents();
-    await loadAndRenderPosts();
+    subscribeToPosts();
+  }
+
+  function setLoading(isLoading) {
+    state.isLoading = isLoading;
+    if (dom.loadingState) {
+      dom.loadingState.hidden = !isLoading;
+    }
+    if (isLoading) {
+      dom.galleryGrid.hidden = true;
+      dom.emptyState.hidden = true;
+    }
+  }
+
+  function subscribeToPosts() {
+    setLoading(true);
+    if (typeof state.unsubscribePosts === "function") {
+      state.unsubscribePosts();
+    }
+
+    state.unsubscribePosts = storageService.subscribePosts(
+      (posts) => {
+        state.posts = posts;
+        setLoading(false);
+        renderGallery();
+        syncOpenDetailModal();
+      },
+      (error) => {
+        setLoading(false);
+        renderGallery();
+        showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.");
+      }
+    );
+  }
+
+  function syncOpenDetailModal() {
+    if (dom.detailModal.hidden || !state.activePostId) return;
+    const latest = state.posts.find((post) => post.id === state.activePostId);
+    if (!latest) {
+      state.activePostId = null;
+      closeModal(dom.confirmModal);
+      closeModal(dom.detailModal);
+      return;
+    }
+    populateDetailModal(latest);
   }
 
   async function loadAndRenderPosts() {
-    state.posts = await storageService.getPosts();
-    renderGallery();
+    try {
+      state.posts = await storageService.getPosts();
+      renderGallery();
+    } catch (error) {
+      console.error("게시글 목록 갱신 실패:", error);
+      showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.");
+    }
   }
 
   /* ==========================================================================
@@ -204,13 +256,7 @@
      게시글 상세 보기
      ========================================================================== */
 
-  async function openDetailModal(postId) {
-    const post = await storageService.getPostById(postId);
-    if (!post) {
-      showToast("게시글을 찾을 수 없습니다.");
-      return;
-    }
-
+  function populateDetailModal(post) {
     state.activePostId = post.id;
     dom.detailImage.src = imageService.resolveImageUrl(post.imageUrl);
     dom.detailImage.alt = post.title;
@@ -228,8 +274,22 @@
     // 추후 Firebase Authentication 연동 시 권한에 따라 버튼 노출 제어
     dom.editPostBtn.hidden = !authService.canEditPost(post);
     dom.deletePostBtn.hidden = !authService.canDeletePost(post);
+  }
 
-    openModal(dom.detailModal);
+  async function openDetailModal(postId) {
+    try {
+      const post = await storageService.getPostById(postId);
+      if (!post) {
+        showToast("게시글을 찾을 수 없습니다.");
+        return;
+      }
+
+      populateDetailModal(post);
+      openModal(dom.detailModal);
+    } catch (error) {
+      console.error("게시글 상세 조회 실패:", error);
+      showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.");
+    }
   }
 
   /* ==========================================================================
@@ -262,25 +322,30 @@
   }
 
   async function openEditModal(postId) {
-    const post = await storageService.getPostById(postId);
-    if (!post) {
-      showToast("수정할 게시글을 찾을 수 없습니다.");
-      return;
+    try {
+      const post = await storageService.getPostById(postId);
+      if (!post) {
+        showToast("수정할 게시글을 찾을 수 없습니다.");
+        return;
+      }
+
+      closeModal(dom.detailModal);
+      clearFormErrors();
+
+      dom.postIdInput.value = post.id;
+      dom.titleInput.value = post.title;
+      dom.contentInput.value = post.content;
+      dom.formModalTitle.textContent = "게시글 수정";
+      dom.submitPostBtn.textContent = "수정 완료";
+
+      selectSampleImage(post.imageUrl);
+
+      openModal(dom.formModal);
+      dom.titleInput.focus();
+    } catch (error) {
+      console.error("수정할 게시글 조회 실패:", error);
+      showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.");
     }
-
-    closeModal(dom.detailModal);
-    clearFormErrors();
-
-    dom.postIdInput.value = post.id;
-    dom.titleInput.value = post.title;
-    dom.contentInput.value = post.content;
-    dom.formModalTitle.textContent = "게시글 수정";
-    dom.submitPostBtn.textContent = "수정 완료";
-
-    selectSampleImage(post.imageUrl);
-
-    openModal(dom.formModal);
-    dom.titleInput.focus();
   }
 
   async function handleFormSubmit(event) {
@@ -320,11 +385,13 @@
           imageUrl: preparedImage.imageUrl,
           imagePublicId: preparedImage.imagePublicId,
         });
-        await loadAndRenderPosts();
         closeModal(dom.formModal);
         if (updated) {
           showToast("게시글이 수정되었습니다.");
-          await openDetailModal(updated.id);
+          populateDetailModal(updated);
+          openModal(dom.detailModal);
+        } else {
+          showToast("수정할 게시글을 찾을 수 없습니다.");
         }
       } else {
         await storageService.createPost({
@@ -334,7 +401,6 @@
           imagePublicId: preparedImage.imagePublicId,
           authorId: currentUser ? currentUser.uid : null,
         });
-        await loadAndRenderPosts();
         closeModal(dom.formModal);
         showToast("새 게시글이 등록되었습니다.");
       }
@@ -359,17 +425,23 @@
     if (!state.activePostId) return;
 
     try {
+      dom.confirmDeleteBtn.disabled = true;
       const deleted = await storageService.deletePost(state.activePostId);
       if (deleted) {
         state.activePostId = null;
         closeModal(dom.confirmModal);
         closeModal(dom.detailModal);
-        await loadAndRenderPosts();
         showToast("게시글이 삭제되었습니다.");
+      } else {
+        showToast("이미 삭제된 게시글입니다.");
+        closeModal(dom.confirmModal);
+        closeModal(dom.detailModal);
       }
     } catch (error) {
       console.error("게시글 삭제 실패:", error);
-      showToast("게시글 삭제 중 오류가 발생했습니다.");
+      showToast(error.message || "게시글 삭제 중 오류가 발생했습니다.");
+    } finally {
+      dom.confirmDeleteBtn.disabled = false;
     }
   }
 
@@ -399,9 +471,16 @@
 
     // 샘플 데이터 복원 버튼
     dom.restoreSampleBtn.addEventListener("click", async () => {
-      await storageService.resetToSamplePosts();
-      await loadAndRenderPosts();
-      showToast("샘플 게시글이 복원되었습니다.");
+      try {
+        dom.restoreSampleBtn.disabled = true;
+        await storageService.resetToSamplePosts();
+        showToast("샘플 게시글이 복원되었습니다.");
+      } catch (error) {
+        console.error("샘플 데이터 복원 실패:", error);
+        showToast(error.message || "샘플 게시글을 불러오지 못했습니다.");
+      } finally {
+        dom.restoreSampleBtn.disabled = false;
+      }
     });
 
     // 갤러리 카드 클릭 / 키보드 접근
@@ -463,6 +542,13 @@
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         closeTopModal();
+      }
+    });
+
+    // 페이지 종료 시 Firestore 실시간 구독 해제
+    global.addEventListener("beforeunload", () => {
+      if (typeof state.unsubscribePosts === "function") {
+        state.unsubscribePosts();
       }
     });
   }

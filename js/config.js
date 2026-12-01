@@ -59,7 +59,7 @@
     },
   ];
 
-  // 최초 방문 시 Local Storage에 데이터가 없을 때 채워 넣는 초기 샘플 게시글
+  // 샘플 데이터 복원 시 Firestore에 추가할 초기 샘플 게시글
   const INITIAL_POSTS = [
     {
       id: "seed-1",
@@ -130,12 +130,19 @@
   ];
 
   GalleryApp.config = {
-    STORAGE_KEY: "gallery_board_posts_v1",
+    FIRESTORE_COLLECTION: "posts",
     FALLBACK_IMAGE,
     SAMPLE_IMAGES,
     INITIAL_POSTS,
+    firebase: {
+      apiKey: "AIzaSyBDXgpQcKsEFAj7a9S9o4V05C0XTGzYb0U",
+      authDomain: "gallery-board-2bf8b.firebaseapp.com",
+      projectId: "gallery-board-2bf8b",
+      storageBucket: "gallery-board-2bf8b.firebasestorage.app",
+      messagingSenderId: "947830359335",
+      appId: "1:947830359335:web:2912169ebc9e4d57fed502",
+    },
     // 추후 단계별 연동을 위한 설정 영역 (현재는 미사용)
-    // firebase: { apiKey: "", authDomain: "", projectId: "" },
     // cloudinary: { cloudName: "", uploadPreset: "" },
   };
 })(window);
