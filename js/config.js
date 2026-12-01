@@ -142,7 +142,10 @@
       messagingSenderId: "947830359335",
       appId: "1:947830359335:web:2912169ebc9e4d57fed502",
     },
-    // 추후 단계별 연동을 위한 설정 영역 (현재는 미사용)
-    // cloudinary: { cloudName: "", uploadPreset: "" },
+    cloudinary: {
+      cloudName: "esgoq2gu",
+      uploadPreset: "gallery-board",
+      maxFileSizeMB: 10,
+    },
   };
 })(window);

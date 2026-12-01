@@ -94,7 +94,7 @@
 
   <!-- 게시글 상세 보기 모달 -->
   <div id="detailModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="detailTitle" hidden>
-    <div class="modal-dialog modal-detail">
+    <div id="detailDialog" class="modal-dialog modal-detail">
       <button type="button" class="modal-close" data-close-modal="detailModal" aria-label="닫기">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -102,7 +102,7 @@
         </svg>
       </button>
 
-      <div class="detail-media">
+      <div id="detailMedia" class="detail-media">
         <img id="detailImage" src="" alt="" />
       </div>
 
@@ -141,17 +141,67 @@
       <form id="postForm" class="post-form" novalidate>
         <input type="hidden" id="postIdInput" value="" />
 
-        <!-- 샘플 이미지 선택 영역 (추후 Cloudinary 업로드 UI로 교체/확장 가능) -->
+        <!-- 이미지 업로드 영역 (Cloudinary) -->
         <div class="form-group">
-          <label class="form-label">
-            썸네일 이미지 선택 <span class="required">*</span>
-          </label>
-          <div class="selected-preview">
-            <img id="selectedImagePreview" src="" alt="선택된 썸네일 미리보기" />
-            <span id="selectedImageLabel" class="preview-caption"></span>
+          <div class="form-label-row">
+            <label for="imageFileInput" class="form-label">이미지 첨부</label>
+            <span class="optional-badge">선택</span>
           </div>
-          <div id="sampleImageGrid" class="sample-image-grid" role="radiogroup" aria-label="샘플 이미지 목록"></div>
-          <p id="imageError" class="form-error" hidden>썸네일 이미지를 선택해 주세요.</p>
+
+          <input
+            type="file"
+            id="imageFileInput"
+            class="sr-only"
+            accept="image/*"
+          />
+
+          <div
+            id="imageDropzone"
+            class="upload-dropzone"
+            role="button"
+            tabindex="0"
+            aria-label="이미지 파일 선택"
+          >
+            <div class="upload-dropzone-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <p class="upload-dropzone-title">클릭하거나 이미지를 드래그하여 첨부하세요</p>
+            <p class="upload-dropzone-hint">JPG, PNG, GIF, WEBP · 최대 10MB · 이미지 없이도 작성 가능</p>
+          </div>
+
+          <div id="imagePreviewBox" class="upload-preview-box" hidden>
+            <div class="selected-preview">
+              <img id="selectedImagePreview" src="" alt="첨부 이미지 미리보기" />
+              <span id="selectedImageLabel" class="preview-caption"></span>
+            </div>
+            <div class="upload-preview-actions">
+              <button type="button" id="changeImageBtn" class="btn btn-secondary btn-sm">이미지 변경</button>
+              <button type="button" id="removeImageBtn" class="btn btn-danger-outline btn-sm">이미지 제거</button>
+            </div>
+          </div>
+
+          <div id="uploadProgressBox" class="upload-progress-box" aria-live="polite" hidden>
+            <div class="upload-progress-header">
+              <span id="uploadProgressText" class="upload-progress-text">이미지 업로드 중...</span>
+              <span id="uploadProgressPercent" class="upload-progress-percent">0%</span>
+            </div>
+            <div
+              id="uploadProgressBar"
+              class="upload-progress-track"
+              role="progressbar"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div id="uploadProgressFill" class="upload-progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <p id="imageError" class="form-error" role="alert" hidden></p>
         </div>
 
         <div class="form-group">
@@ -185,7 +235,7 @@
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-close-modal="formModal">취소</button>
+          <button type="button" id="cancelFormBtn" class="btn btn-secondary" data-close-modal="formModal">취소</button>
           <button type="submit" id="submitPostBtn" class="btn btn-primary">등록하기</button>
         </div>
       </form>

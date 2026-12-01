@@ -213,6 +213,23 @@ textarea {
   border-color: #fca5a5;
 }
 
+.btn-sm {
+  padding: 7px 12px;
+  font-size: 0.82rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ==========================================================================
    Main & Toolbar
    ========================================================================== */
@@ -325,6 +342,24 @@ textarea {
 
 .gallery-card:hover .card-thumb {
   transform: scale(1.05);
+}
+
+.card-thumb-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.card-thumb-placeholder svg {
+  opacity: 0.65;
 }
 
 .card-body {
@@ -558,10 +593,29 @@ textarea {
   overflow: hidden;
 }
 
+.detail-media[hidden] {
+  display: none;
+}
+
 .detail-media img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.modal-detail.no-media .modal-close {
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.modal-detail.no-media .modal-close:hover {
+  background-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+.modal-detail.no-media .detail-body {
+  padding-top: 28px;
+  padding-right: 60px;
 }
 
 .detail-body {
@@ -714,7 +768,90 @@ textarea {
   color: var(--danger);
 }
 
-/* Sample Image Picker */
+/* Cloudinary Image Upload UI */
+.form-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.form-label-row .form-label {
+  margin-bottom: 0;
+}
+
+.optional-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.upload-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 28px 20px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: #fafbfc;
+  cursor: pointer;
+  transition: border-color var(--transition), background-color var(--transition), box-shadow var(--transition);
+}
+
+.upload-dropzone[hidden] {
+  display: none;
+}
+
+.upload-dropzone:hover,
+.upload-dropzone:focus-visible,
+.upload-dropzone.is-dragover {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  outline: none;
+}
+
+.upload-dropzone.is-dragover {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.upload-dropzone-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  color: var(--accent);
+  margin-bottom: 10px;
+  box-shadow: var(--shadow-sm);
+}
+
+.upload-dropzone-title {
+  margin: 0 0 4px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.upload-dropzone-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.upload-preview-box[hidden] {
+  display: none;
+}
+
 .selected-preview {
   position: relative;
   width: 100%;
@@ -723,7 +860,7 @@ textarea {
   overflow: hidden;
   background-color: var(--bg-subtle);
   border: 1px solid var(--border-color);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .selected-preview img {
@@ -736,63 +873,60 @@ textarea {
   position: absolute;
   left: 10px;
   bottom: 10px;
+  max-width: calc(100% - 20px);
   padding: 4px 10px;
   border-radius: 999px;
-  background-color: rgba(15, 23, 42, 0.68);
+  background-color: rgba(15, 23, 42, 0.72);
   color: #ffffff;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.sample-image-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.upload-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
-.sample-option {
-  position: relative;
-  padding: 0;
-  border: 2px solid transparent;
+.upload-progress-box {
+  margin-top: 12px;
+  padding: 12px 14px;
   border-radius: var(--radius-sm);
-  overflow: hidden;
-  aspect-ratio: 4 / 3;
-  background-color: var(--bg-subtle);
-  cursor: pointer;
-  transition: border-color var(--transition), transform var(--transition);
+  background-color: var(--accent-soft);
+  border: 1px solid #bfdbfe;
 }
 
-.sample-option img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.upload-progress-box[hidden] {
+  display: none;
 }
 
-.sample-option:hover {
-  transform: translateY(-1px);
-  border-color: #93c5fd;
-}
-
-.sample-option.is-selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-}
-
-.sample-option.is-selected::after {
-  content: "✓";
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background-color: var(--accent);
-  color: #ffffff;
-  font-size: 0.72rem;
-  font-weight: 700;
+.upload-progress-header {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent-hover);
+}
+
+.upload-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background-color: #dbeafe;
+  overflow: hidden;
+}
+
+.upload-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--accent);
+  transition: width 0.15s ease-out;
 }
 
 /* Confirm Modal */
@@ -914,8 +1048,8 @@ textarea {
     margin-right: -18px;
   }
 
-  .sample-image-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .upload-dropzone {
+    padding: 22px 14px;
   }
 
   .toast {

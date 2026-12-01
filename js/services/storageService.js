@@ -107,14 +107,14 @@
       }
     },
 
-    async createPost({ title, content, imageUrl, imagePublicId = null, authorId = null }) {
+    async createPost({ title, content, imageUrl = "", imagePublicId = null, authorId = null }) {
       try {
         const FieldValue = firebaseService.getFieldValue();
         const payload = {
           title: title.trim(),
           content: content.trim(),
-          imageUrl,
-          imagePublicId,
+          imageUrl: typeof imageUrl === "string" ? imageUrl.trim() : "",
+          imagePublicId: imagePublicId ?? null,
           authorId,
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: null,
@@ -129,7 +129,7 @@
       }
     },
 
-    async updatePost(id, { title, content, imageUrl, imagePublicId = null }) {
+    async updatePost(id, { title, content, imageUrl = "", imagePublicId = null }) {
       if (!id) return null;
       try {
         const FieldValue = firebaseService.getFieldValue();
@@ -140,8 +140,8 @@
         await docRef.update({
           title: title.trim(),
           content: content.trim(),
-          imageUrl,
-          imagePublicId,
+          imageUrl: typeof imageUrl === "string" ? imageUrl.trim() : "",
+          imagePublicId: imagePublicId ?? null,
           updatedAt: FieldValue.serverTimestamp(),
         });
 

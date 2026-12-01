@@ -6,7 +6,12 @@
   const state = {
     posts: [],
     activePostId: null,
-    selectedImageUrl: "",
+    selectedFile: null,
+    previewObjectUrl: null,
+    existingImageUrl: "",
+    existingImagePublicId: null,
+    removeImage: false,
+    isSubmitting: false,
     toastTimer: null,
     isLoading: true,
     unsubscribePosts: null,
@@ -25,6 +30,8 @@
 
     // 상세 보기 모달
     detailModal: document.getElementById("detailModal"),
+    detailDialog: document.getElementById("detailDialog"),
+    detailMedia: document.getElementById("detailMedia"),
     detailImage: document.getElementById("detailImage"),
     detailDate: document.getElementById("detailDate"),
     detailUpdatedBadge: document.getElementById("detailUpdatedBadge"),
@@ -38,14 +45,24 @@
     formModalTitle: document.getElementById("formModalTitle"),
     postForm: document.getElementById("postForm"),
     postIdInput: document.getElementById("postIdInput"),
+    imageFileInput: document.getElementById("imageFileInput"),
+    imageDropzone: document.getElementById("imageDropzone"),
+    imagePreviewBox: document.getElementById("imagePreviewBox"),
     selectedImagePreview: document.getElementById("selectedImagePreview"),
     selectedImageLabel: document.getElementById("selectedImageLabel"),
-    sampleImageGrid: document.getElementById("sampleImageGrid"),
+    changeImageBtn: document.getElementById("changeImageBtn"),
+    removeImageBtn: document.getElementById("removeImageBtn"),
+    uploadProgressBox: document.getElementById("uploadProgressBox"),
+    uploadProgressText: document.getElementById("uploadProgressText"),
+    uploadProgressPercent: document.getElementById("uploadProgressPercent"),
+    uploadProgressBar: document.getElementById("uploadProgressBar"),
+    uploadProgressFill: document.getElementById("uploadProgressFill"),
     titleInput: document.getElementById("titleInput"),
     contentInput: document.getElementById("contentInput"),
     imageError: document.getElementById("imageError"),
     titleError: document.getElementById("titleError"),
     contentError: document.getElementById("contentError"),
+    cancelFormBtn: document.getElementById("cancelFormBtn"),
     submitPostBtn: document.getElementById("submitPostBtn"),
 
     // 삭제 확인 모달
@@ -61,7 +78,6 @@
      ========================================================================== */
 
   async function init() {
-    renderSampleImagePicker();
     bindEvents();
     subscribeToPosts();
   }
@@ -110,19 +126,35 @@
     populateDetailModal(latest);
   }
 
-  async function loadAndRenderPosts() {
-    try {
-      state.posts = await storageService.getPosts();
-      renderGallery();
-    } catch (error) {
-      console.error("게시글 목록 갱신 실패:", error);
-      showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.");
-    }
-  }
-
   /* ==========================================================================
      갤러리 목록 렌더링
      ========================================================================== */
+
+  function renderCardThumbnail(post, safeTitle) {
+    if (imageService.hasImage(post.imageUrl)) {
+      const safeImageUrl = utils.escapeHtml(imageService.resolveImageUrl(post.imageUrl));
+      return `
+        <img
+          class="card-thumb"
+          src="${safeImageUrl}"
+          alt="${safeTitle}"
+          loading="lazy"
+          onerror="this.onerror=null;this.src='${config.FALLBACK_IMAGE}';"
+        />
+      `;
+    }
+
+    return `
+      <div class="card-thumb-placeholder" aria-label="첨부된 이미지 없음">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <polyline points="21 15 16 10 5 21"></polyline>
+        </svg>
+        <span>이미지 없음</span>
+      </div>
+    `;
+  }
 
   function renderGallery() {
     const count = state.posts.length;
@@ -143,18 +175,11 @@
         const safeTitle = utils.escapeHtml(post.title);
         const safeContent = utils.escapeHtml(post.content);
         const safeDate = utils.escapeHtml(utils.formatDate(post.createdAt));
-        const safeImageUrl = utils.escapeHtml(imageService.resolveImageUrl(post.imageUrl));
 
         return `
           <article class="gallery-card" data-post-id="${utils.escapeHtml(post.id)}" tabindex="0" role="button" aria-label="${safeTitle} 상세 보기">
             <div class="card-thumb-wrap">
-              <img
-                class="card-thumb"
-                src="${safeImageUrl}"
-                alt="${safeTitle}"
-                loading="lazy"
-                onerror="this.onerror=null;this.src='${config.FALLBACK_IMAGE}';"
-              />
+              ${renderCardThumbnail(post, safeTitle)}
             </div>
             <div class="card-body">
               <h3 class="card-title">${safeTitle}</h3>
@@ -171,58 +196,131 @@
   }
 
   /* ==========================================================================
-     샘플 이미지 선택기
+     이미지 선택 · 미리보기 · 업로드 진행 상태
      ========================================================================== */
 
-  function renderSampleImagePicker() {
-    const samples = imageService.getSampleImages();
-    dom.sampleImageGrid.innerHTML = samples
-      .map((sample) => {
-        const safeUrl = utils.escapeHtml(sample.url);
-        const safeLabel = utils.escapeHtml(sample.label);
-        return `
-          <button
-            type="button"
-            class="sample-option"
-            data-image-url="${safeUrl}"
-            data-image-label="${safeLabel}"
-            role="radio"
-            aria-checked="false"
-            aria-label="${safeLabel}"
-            title="${safeLabel}"
-          >
-            <img
-              src="${safeUrl}"
-              alt="${safeLabel}"
-              loading="lazy"
-              onerror="this.onerror=null;this.src='${config.FALLBACK_IMAGE}';"
-            />
-          </button>
-        `;
-      })
-      .join("");
+  function revokePreviewUrl() {
+    if (state.previewObjectUrl) {
+      URL.revokeObjectURL(state.previewObjectUrl);
+      state.previewObjectUrl = null;
+    }
   }
 
-  function selectSampleImage(imageUrl) {
-    const samples = imageService.getSampleImages();
-    const matched = imageService.findSampleByUrl(imageUrl) || samples[0];
+  function showImageError(message) {
+    dom.imageError.textContent = message;
+    dom.imageError.hidden = !message;
+  }
 
-    state.selectedImageUrl = imageUrl || matched.url;
-    dom.selectedImagePreview.src = imageService.resolveImageUrl(state.selectedImageUrl);
-    dom.selectedImagePreview.onerror = function () {
-      this.onerror = null;
-      this.src = config.FALLBACK_IMAGE;
-    };
-    dom.selectedImageLabel.textContent = matched ? matched.label : "선택된 이미지";
+  function setUploadProgress(visible, percent = 0, text = "이미지 업로드 중...") {
+    dom.uploadProgressBox.hidden = !visible;
+    if (!visible) {
+      dom.uploadProgressFill.style.width = "0%";
+      dom.uploadProgressPercent.textContent = "0%";
+      dom.uploadProgressBar.setAttribute("aria-valuenow", "0");
+      return;
+    }
 
-    const buttons = dom.sampleImageGrid.querySelectorAll(".sample-option");
-    buttons.forEach((btn) => {
-      const isSelected = btn.dataset.imageUrl === state.selectedImageUrl;
-      btn.classList.toggle("is-selected", isSelected);
-      btn.setAttribute("aria-checked", isSelected ? "true" : "false");
-    });
+    dom.uploadProgressText.textContent = text;
+    if (typeof percent === "number") {
+      const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+      dom.uploadProgressPercent.textContent = `${clamped}%`;
+      dom.uploadProgressFill.style.width = `${clamped}%`;
+      dom.uploadProgressBar.setAttribute("aria-valuenow", String(clamped));
+    } else {
+      dom.uploadProgressPercent.textContent = "";
+      dom.uploadProgressFill.style.width = "100%";
+      dom.uploadProgressBar.setAttribute("aria-valuenow", "100");
+    }
+  }
 
-    dom.imageError.hidden = true;
+  function renderImageUploadUI() {
+    if (state.selectedFile && state.previewObjectUrl) {
+      dom.imageDropzone.hidden = true;
+      dom.imagePreviewBox.hidden = false;
+      dom.selectedImagePreview.src = state.previewObjectUrl;
+      dom.selectedImagePreview.onerror = null;
+      const sizeText = imageService.formatFileSize(state.selectedFile.size);
+      dom.selectedImageLabel.textContent = sizeText
+        ? `${state.selectedFile.name} (${sizeText})`
+        : state.selectedFile.name;
+      return;
+    }
+
+    if (!state.removeImage && imageService.hasImage(state.existingImageUrl)) {
+      dom.imageDropzone.hidden = true;
+      dom.imagePreviewBox.hidden = false;
+      dom.selectedImagePreview.src = imageService.resolveImageUrl(state.existingImageUrl);
+      dom.selectedImagePreview.onerror = function () {
+        this.onerror = null;
+        this.src = config.FALLBACK_IMAGE;
+      };
+      dom.selectedImageLabel.textContent = "현재 등록된 이미지";
+      return;
+    }
+
+    dom.imageDropzone.hidden = false;
+    dom.imagePreviewBox.hidden = true;
+    dom.selectedImagePreview.removeAttribute("src");
+    dom.selectedImageLabel.textContent = "";
+  }
+
+  function resetImageState() {
+    revokePreviewUrl();
+    state.selectedFile = null;
+    state.existingImageUrl = "";
+    state.existingImagePublicId = null;
+    state.removeImage = false;
+    dom.imageFileInput.value = "";
+    dom.imageDropzone.classList.remove("is-dragover");
+    setUploadProgress(false);
+    showImageError("");
+    renderImageUploadUI();
+  }
+
+  function handleFileSelected(file) {
+    if (!file || state.isSubmitting) return;
+
+    showImageError("");
+    const validation = imageService.validateFile(file);
+    if (!validation.valid) {
+      dom.imageFileInput.value = "";
+      showImageError(validation.message);
+      return;
+    }
+
+    revokePreviewUrl();
+    state.selectedFile = file;
+    state.removeImage = false;
+    state.previewObjectUrl = URL.createObjectURL(file);
+    renderImageUploadUI();
+  }
+
+  function handleRemoveImage() {
+    if (state.isSubmitting) return;
+
+    revokePreviewUrl();
+    state.selectedFile = null;
+    dom.imageFileInput.value = "";
+    if (imageService.hasImage(state.existingImageUrl)) {
+      state.removeImage = true;
+    }
+    showImageError("");
+    renderImageUploadUI();
+  }
+
+  function setFormSubmitting(isSubmitting, buttonLabel) {
+    state.isSubmitting = isSubmitting;
+    dom.submitPostBtn.disabled = isSubmitting;
+    dom.cancelFormBtn.disabled = isSubmitting;
+    dom.changeImageBtn.disabled = isSubmitting;
+    dom.removeImageBtn.disabled = isSubmitting;
+    dom.titleInput.disabled = isSubmitting;
+    dom.contentInput.disabled = isSubmitting;
+    dom.imageFileInput.disabled = isSubmitting;
+
+    if (buttonLabel) {
+      dom.submitPostBtn.textContent = buttonLabel;
+    }
   }
 
   /* ==========================================================================
@@ -235,7 +333,18 @@
   }
 
   function closeModal(modalEl) {
+    if (modalEl === dom.formModal && state.isSubmitting) {
+      return;
+    }
+
     modalEl.hidden = true;
+
+    if (modalEl === dom.formModal) {
+      revokePreviewUrl();
+      setUploadProgress(false);
+      dom.imageDropzone.classList.remove("is-dragover");
+    }
+
     const anyOpen = [dom.detailModal, dom.formModal, dom.confirmModal].some((el) => !el.hidden);
     if (!anyOpen) {
       document.body.classList.remove("modal-open");
@@ -258,12 +367,22 @@
 
   function populateDetailModal(post) {
     state.activePostId = post.id;
-    dom.detailImage.src = imageService.resolveImageUrl(post.imageUrl);
-    dom.detailImage.alt = post.title;
-    dom.detailImage.onerror = function () {
-      this.onerror = null;
-      this.src = config.FALLBACK_IMAGE;
-    };
+
+    if (imageService.hasImage(post.imageUrl)) {
+      dom.detailDialog.classList.remove("no-media");
+      dom.detailMedia.hidden = false;
+      dom.detailImage.src = imageService.resolveImageUrl(post.imageUrl);
+      dom.detailImage.alt = post.title;
+      dom.detailImage.onerror = function () {
+        this.onerror = null;
+        this.src = config.FALLBACK_IMAGE;
+      };
+    } else {
+      dom.detailDialog.classList.add("no-media");
+      dom.detailMedia.hidden = true;
+      dom.detailImage.removeAttribute("src");
+      dom.detailImage.alt = "";
+    }
 
     dom.detailTitle.textContent = post.title;
     dom.detailContent.textContent = post.content;
@@ -297,7 +416,7 @@
      ========================================================================== */
 
   function clearFormErrors() {
-    dom.imageError.hidden = true;
+    showImageError("");
     dom.titleError.hidden = true;
     dom.contentError.hidden = true;
   }
@@ -310,12 +429,10 @@
 
     dom.postForm.reset();
     clearFormErrors();
+    resetImageState();
     dom.postIdInput.value = "";
     dom.formModalTitle.textContent = "새 게시글 작성";
     dom.submitPostBtn.textContent = "등록하기";
-
-    const defaultImage = imageService.getDefaultImage();
-    selectSampleImage(defaultImage.url);
 
     openModal(dom.formModal);
     dom.titleInput.focus();
@@ -330,7 +447,9 @@
       }
 
       closeModal(dom.detailModal);
+      dom.postForm.reset();
       clearFormErrors();
+      resetImageState();
 
       dom.postIdInput.value = post.id;
       dom.titleInput.value = post.title;
@@ -338,7 +457,9 @@
       dom.formModalTitle.textContent = "게시글 수정";
       dom.submitPostBtn.textContent = "수정 완료";
 
-      selectSampleImage(post.imageUrl);
+      state.existingImageUrl = post.imageUrl || "";
+      state.existingImagePublicId = post.imagePublicId ?? null;
+      renderImageUploadUI();
 
       openModal(dom.formModal);
       dom.titleInput.focus();
@@ -350,18 +471,15 @@
 
   async function handleFormSubmit(event) {
     event.preventDefault();
+    if (state.isSubmitting) return;
+
     clearFormErrors();
 
     const postId = dom.postIdInput.value.trim();
     const title = dom.titleInput.value.trim();
     const content = dom.contentInput.value.trim();
-    const imageUrl = state.selectedImageUrl;
 
     let isValid = true;
-    if (!imageUrl) {
-      dom.imageError.hidden = false;
-      isValid = false;
-    }
     if (!title) {
       dom.titleError.hidden = false;
       isValid = false;
@@ -373,9 +491,32 @@
 
     if (!isValid) return;
 
+    const defaultBtnLabel = postId ? "수정 완료" : "등록하기";
+    const hasNewFile = Boolean(state.selectedFile);
+
     try {
-      dom.submitPostBtn.disabled = true;
-      const preparedImage = await imageService.prepareImage({ imageUrl });
+      if (hasNewFile) {
+        setFormSubmitting(true, "이미지 업로드 중...");
+        setUploadProgress(true, 0, "Cloudinary에 이미지를 업로드하는 중...");
+      } else {
+        setFormSubmitting(true, "저장 중...");
+      }
+
+      const preparedImage = await imageService.prepareImage({
+        file: state.selectedFile,
+        existingImageUrl: state.existingImageUrl,
+        existingImagePublicId: state.existingImagePublicId,
+        removeImage: state.removeImage,
+        onProgress: (percent) => {
+          const statusText =
+            percent === 100
+              ? "업로드 완료, 게시글을 저장하는 중..."
+              : "Cloudinary에 이미지를 업로드하는 중...";
+          setUploadProgress(true, percent, statusText);
+        },
+      });
+
+      dom.submitPostBtn.textContent = "저장 중...";
       const currentUser = authService.getCurrentUser();
 
       if (postId) {
@@ -385,6 +526,8 @@
           imageUrl: preparedImage.imageUrl,
           imagePublicId: preparedImage.imagePublicId,
         });
+        setFormSubmitting(false, defaultBtnLabel);
+        setUploadProgress(false);
         closeModal(dom.formModal);
         if (updated) {
           showToast("게시글이 수정되었습니다.");
@@ -401,14 +544,21 @@
           imagePublicId: preparedImage.imagePublicId,
           authorId: currentUser ? currentUser.uid : null,
         });
+        setFormSubmitting(false, defaultBtnLabel);
+        setUploadProgress(false);
         closeModal(dom.formModal);
         showToast("새 게시글이 등록되었습니다.");
       }
     } catch (error) {
       console.error("게시글 저장 실패:", error);
-      showToast(error.message || "게시글 저장 중 오류가 발생했습니다.");
+      const errorMessage = error.message || "게시글 저장 중 오류가 발생했습니다.";
+      if (hasNewFile) {
+        showImageError(errorMessage);
+      }
+      showToast(errorMessage);
     } finally {
-      dom.submitPostBtn.disabled = false;
+      setFormSubmitting(false, defaultBtnLabel);
+      setUploadProgress(false);
     }
   }
 
@@ -457,12 +607,17 @@
     dom.toast.hidden = false;
     state.toastTimer = setTimeout(() => {
       dom.toast.hidden = true;
-    }, 2600);
+    }, 3000);
   }
 
   /* ==========================================================================
      이벤트 바인딩
      ========================================================================== */
+
+  function triggerFilePicker() {
+    if (state.isSubmitting) return;
+    dom.imageFileInput.click();
+  }
 
   function bindEvents() {
     // 새 글 작성 버튼
@@ -498,12 +653,45 @@
       openDetailModal(card.dataset.postId);
     });
 
-    // 샘플 이미지 선택
-    dom.sampleImageGrid.addEventListener("click", (event) => {
-      const optionBtn = event.target.closest(".sample-option");
-      if (!optionBtn) return;
-      selectSampleImage(optionBtn.dataset.imageUrl);
+    // 이미지 파일 선택 / 드래그앤드롭 / 변경 / 제거
+    dom.imageDropzone.addEventListener("click", triggerFilePicker);
+    dom.imageDropzone.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        triggerFilePicker();
+      }
     });
+
+    dom.imageDropzone.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      if (!state.isSubmitting) {
+        dom.imageDropzone.classList.add("is-dragover");
+      }
+    });
+
+    dom.imageDropzone.addEventListener("dragleave", () => {
+      dom.imageDropzone.classList.remove("is-dragover");
+    });
+
+    dom.imageDropzone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      dom.imageDropzone.classList.remove("is-dragover");
+      if (state.isSubmitting) return;
+      const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      if (file) {
+        handleFileSelected(file);
+      }
+    });
+
+    dom.imageFileInput.addEventListener("change", (event) => {
+      const file = event.target.files && event.target.files[0];
+      if (file) {
+        handleFileSelected(file);
+      }
+    });
+
+    dom.changeImageBtn.addEventListener("click", triggerFilePicker);
+    dom.removeImageBtn.addEventListener("click", handleRemoveImage);
 
     // 작성/수정 폼 제출
     dom.postForm.addEventListener("submit", handleFormSubmit);
@@ -545,8 +733,9 @@
       }
     });
 
-    // 페이지 종료 시 Firestore 실시간 구독 해제
+    // 페이지 종료 시 Firestore 실시간 구독 해제 및 미리보기 URL 정리
     global.addEventListener("beforeunload", () => {
+      revokePreviewUrl();
       if (typeof state.unsubscribePosts === "function") {
         state.unsubscribePosts();
       }
