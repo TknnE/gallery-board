@@ -1,0 +1,33 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /posts/{postId} {
+      // 로그인하지 않아도 게시글 조회 가능
+      allow read: if true;
+
+      // 로그인한 사용자만 게시글 작성 가능 + 본인 UID로만 authorId 저장 가능
+      allow create: if request.auth != null
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.content is string
+        && request.resource.data.content.size() > 0;
+
+      // 본인이 작성한 게시글만 수정 가능 (authorId 변경 불가)
+      allow update: if request.auth != null
+        && resource.data.authorId != null
+        && resource.data.authorId == request.auth.uid
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.content is string
+        && request.resource.data.content.size() > 0;
+
+      // 본인이 작성한 게시글만 삭제 가능
+      allow delete: if request.auth != null
+        && resource.data.authorId != null
+        && resource.data.authorId == request.auth.uid;
+    }
+  }
+}

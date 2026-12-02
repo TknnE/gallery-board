@@ -30,8 +30,19 @@
       </div>
 
       <div class="header-actions">
-        <!-- 추후 Firebase Authentication 연동 시 로그인/프로필 영역으로 확장 -->
-        <div id="authSlot" class="auth-slot" hidden></div>
+        <div id="authSlot" class="auth-slot">
+          <div id="authLoggedOut" class="auth-actions">
+            <button type="button" id="openLoginBtn" class="btn btn-secondary btn-sm">로그인</button>
+            <button type="button" id="openSignupBtn" class="btn btn-secondary btn-sm">회원가입</button>
+          </div>
+          <div id="authLoggedIn" class="auth-user" hidden>
+            <div class="user-chip" id="userChip" title="">
+              <span id="userAvatar" class="user-avatar" aria-hidden="true">U</span>
+              <span id="userDisplayName" class="user-name"></span>
+            </div>
+            <button type="button" id="logoutBtn" class="btn btn-secondary btn-sm">로그아웃</button>
+          </div>
+        </div>
         <button type="button" id="openCreateBtn" class="btn btn-primary">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -108,6 +119,11 @@
 
       <div class="detail-body">
         <div class="detail-meta">
+          <span id="detailAuthor" class="detail-author">
+            <span id="detailAuthorAvatar" class="detail-author-avatar" aria-hidden="true"></span>
+            <span id="detailAuthorName"></span>
+          </span>
+          <span class="detail-meta-sep" aria-hidden="true">&middot;</span>
           <time id="detailDate" class="detail-date"></time>
           <span id="detailUpdatedBadge" class="updated-badge" hidden>수정됨</span>
         </div>
@@ -242,6 +258,95 @@
     </div>
   </div>
 
+  <!-- 로그인 / 회원가입 모달 -->
+  <div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" hidden>
+    <div class="modal-dialog modal-auth">
+      <div class="modal-header">
+        <h2 id="authModalTitle" class="modal-title">로그인</h2>
+        <button type="button" class="modal-close-inline" data-close-modal="authModal" aria-label="닫기">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="auth-tabs" role="tablist" aria-label="인증 방식 선택">
+        <button type="button" id="authTabLogin" class="auth-tab is-active" role="tab" aria-selected="true" data-auth-mode="login">로그인</button>
+        <button type="button" id="authTabSignup" class="auth-tab" role="tab" aria-selected="false" data-auth-mode="signup">회원가입</button>
+      </div>
+
+      <form id="authForm" class="post-form auth-form" novalidate>
+        <div id="authNameGroup" class="form-group" hidden>
+          <label for="authNameInput" class="form-label">
+            닉네임 <span class="optional-badge">선택</span>
+          </label>
+          <input
+            type="text"
+            id="authNameInput"
+            class="form-input"
+            placeholder="표시할 이름 (미입력 시 이메일 앞부분 사용)"
+            maxlength="30"
+            autocomplete="nickname"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="authEmailInput" class="form-label">
+            이메일 <span class="required">*</span>
+          </label>
+          <input
+            type="email"
+            id="authEmailInput"
+            class="form-input"
+            placeholder="example@email.com"
+            autocomplete="email"
+            required
+          />
+          <p id="authEmailError" class="form-error" hidden>올바른 이메일 주소를 입력해 주세요.</p>
+        </div>
+
+        <div class="form-group">
+          <label for="authPasswordInput" class="form-label">
+            비밀번호 <span class="required">*</span>
+          </label>
+          <input
+            type="password"
+            id="authPasswordInput"
+            class="form-input"
+            placeholder="6자 이상 입력하세요"
+            minlength="6"
+            autocomplete="current-password"
+            required
+          />
+          <p id="authPasswordError" class="form-error" hidden>비밀번호는 6자 이상 입력해 주세요.</p>
+        </div>
+
+        <div id="authPasswordConfirmGroup" class="form-group" hidden>
+          <label for="authPasswordConfirmInput" class="form-label">
+            비밀번호 확인 <span class="required">*</span>
+          </label>
+          <input
+            type="password"
+            id="authPasswordConfirmInput"
+            class="form-input"
+            placeholder="비밀번호를 한 번 더 입력하세요"
+            minlength="6"
+            autocomplete="new-password"
+          />
+          <p id="authPasswordConfirmError" class="form-error" hidden>비밀번호가 일치하지 않습니다.</p>
+        </div>
+
+        <p id="authFormError" class="form-error auth-server-error" role="alert" hidden></p>
+
+        <div class="modal-footer">
+          <button type="button" id="cancelAuthBtn" class="btn btn-secondary" data-close-modal="authModal">취소</button>
+          <button type="submit" id="submitAuthBtn" class="btn btn-primary">로그인</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- 삭제 확인 모달 -->
   <div id="confirmModal" class="modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
     <div class="modal-dialog modal-confirm">
@@ -259,6 +364,7 @@
 
   <!-- Firebase SDK (compat: file:// 및 HTTP 서버 모두 호환) -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
   <!-- 모듈 스크립트 (file:// 및 HTTP 서버 모두 호환되도록 순차 로드) -->

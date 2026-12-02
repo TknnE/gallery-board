@@ -38,6 +38,8 @@
       imageUrl: typeof data.imageUrl === "string" ? data.imageUrl : "",
       imagePublicId: data.imagePublicId ?? null,
       authorId: data.authorId ?? null,
+      authorName: typeof data.authorName === "string" ? data.authorName : "",
+      authorEmail: typeof data.authorEmail === "string" ? data.authorEmail : "",
       createdAt: normalizeTimestamp(data.createdAt),
       updatedAt: normalizeTimestamp(data.updatedAt),
     };
@@ -46,7 +48,7 @@
   function toFriendlyError(error, fallbackMessage) {
     const code = error && error.code ? String(error.code) : "";
     if (code === "permission-denied") {
-      return new Error("Firestore 접근 권한이 없습니다. 보안 규칙을 확인해 주세요.");
+      return new Error("접근 권한이 없습니다. 로그인 상태 또는 작성자 권한을 확인해 주세요.");
     }
     if (code === "unavailable") {
       return new Error("Firestore 서버에 연결할 수 없습니다. 네트워크 상태를 확인해 주세요.");
@@ -107,7 +109,15 @@
       }
     },
 
-    async createPost({ title, content, imageUrl = "", imagePublicId = null, authorId = null }) {
+    async createPost({
+      title,
+      content,
+      imageUrl = "",
+      imagePublicId = null,
+      authorId = null,
+      authorName = "",
+      authorEmail = "",
+    }) {
       try {
         const FieldValue = firebaseService.getFieldValue();
         const payload = {
@@ -116,6 +126,8 @@
           imageUrl: typeof imageUrl === "string" ? imageUrl.trim() : "",
           imagePublicId: imagePublicId ?? null,
           authorId,
+          authorName: typeof authorName === "string" ? authorName.trim() : "",
+          authorEmail: typeof authorEmail === "string" ? authorEmail.trim() : "",
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: null,
         };
@@ -168,7 +180,7 @@
       }
     },
 
-    async resetToSamplePosts() {
+    async resetToSamplePosts(author = null) {
       try {
         const db = firebaseService.getDb();
         const Timestamp = firebaseService.getTimestamp();
@@ -183,7 +195,9 @@
             content: post.content,
             imageUrl: post.imageUrl,
             imagePublicId: post.imagePublicId ?? null,
-            authorId: post.authorId ?? null,
+            authorId: author && author.uid ? author.uid : post.authorId ?? null,
+            authorName: author && author.displayName ? author.displayName : "샘플 작성자",
+            authorEmail: author && author.email ? author.email : "",
             createdAt: Timestamp.fromDate(createdDate),
             updatedAt: null,
           });

@@ -7,16 +7,15 @@
   /**
    * Firebase 앱 및 서비스 초기화 모듈
    *
-   * - Firestore 인스턴스를 생성하고 공유합니다.
-   * - 추후 Firebase Authentication 연동 시 같은 Firebase 앱 인스턴스에서
-   *   firebase.auth()를 함께 노출할 수 있습니다.
+   * - Firestore 및 Authentication 인스턴스를 생성하고 공유합니다.
    */
   let appInstance = null;
   let dbInstance = null;
+  let authInstance = null;
 
   function ensureInitialized() {
-    if (dbInstance) {
-      return { app: appInstance, db: dbInstance };
+    if (dbInstance && authInstance) {
+      return { app: appInstance, db: dbInstance, auth: authInstance };
     }
 
     if (!global.firebase || typeof global.firebase.initializeApp !== "function") {
@@ -27,8 +26,14 @@
       ? global.firebase.app()
       : global.firebase.initializeApp(firebaseConfig);
 
-    dbInstance = global.firebase.firestore();
-    return { app: appInstance, db: dbInstance };
+    if (!dbInstance) {
+      dbInstance = global.firebase.firestore();
+    }
+    if (!authInstance && typeof global.firebase.auth === "function") {
+      authInstance = global.firebase.auth();
+    }
+
+    return { app: appInstance, db: dbInstance, auth: authInstance };
   }
 
   const firebaseService = {
@@ -38,6 +43,14 @@
 
     getDb() {
       return ensureInitialized().db;
+    },
+
+    getAuth() {
+      const { auth } = ensureInitialized();
+      if (!auth) {
+        throw new Error("Firebase Authentication SDK가 로드되지 않았습니다.");
+      }
+      return auth;
     },
 
     getFieldValue() {
