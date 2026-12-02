@@ -15,8 +15,10 @@
     existingImagePublicId: null,
     removeImage: false,
     isSubmitting: false,
+    isDeleting: false,
     toastTimer: null,
     isLoading: true,
+    loadError: null,
     unsubscribePosts: null,
     unsubscribeAuth: null,
   };
@@ -26,6 +28,9 @@
     loadingState: document.getElementById("loadingState"),
     galleryGrid: document.getElementById("galleryGrid"),
     emptyState: document.getElementById("emptyState"),
+    errorState: document.getElementById("errorState"),
+    errorStateDesc: document.getElementById("errorStateDesc"),
+    retryLoadBtn: document.getElementById("retryLoadBtn"),
     postCountBadge: document.getElementById("postCountBadge"),
 
     openCreateBtn: document.getElementById("openCreateBtn"),
@@ -33,6 +38,7 @@
     restoreSampleBtn: document.getElementById("restoreSampleBtn"),
 
     // 인증 헤더 영역
+    authSlot: document.getElementById("authSlot"),
     authLoggedOut: document.getElementById("authLoggedOut"),
     openLoginBtn: document.getElementById("openLoginBtn"),
     openSignupBtn: document.getElementById("openSignupBtn"),
@@ -115,20 +121,28 @@
 
   async function init() {
     bindEvents();
-    state.unsubscribeAuth = authService.onAuthStateChanged(handleAuthStateChange);
+    try {
+      state.unsubscribeAuth = authService.onAuthStateChanged(handleAuthStateChange);
+    } catch (error) {
+      console.error("Firebase 인증 초기화 실패:", error);
+      if (dom.authSlot) dom.authSlot.classList.remove("is-loading");
+      renderAuthHeader(null);
+      showToast(error.message || "인증 서비스를 초기화하지 못했습니다.", "error");
+    }
     subscribeToPosts();
   }
 
   function handleAuthStateChange(user) {
     state.currentUser = user;
+    if (dom.authSlot) dom.authSlot.classList.remove("is-loading");
     renderAuthHeader(user);
-    if (!state.isLoading) {
+    if (!state.isLoading && !state.loadError) {
       renderGallery();
     }
     syncOpenDetailModal();
 
     if (!user) {
-      if (!dom.confirmModal.hidden) closeModal(dom.confirmModal);
+      if (!dom.confirmModal.hidden && !state.isDeleting) closeModal(dom.confirmModal);
       if (!dom.formModal.hidden && !state.isSubmitting) closeModal(dom.formModal);
     }
   }
@@ -173,10 +187,23 @@
     if (isLoading) {
       dom.galleryGrid.hidden = true;
       dom.emptyState.hidden = true;
+      if (dom.errorState) dom.errorState.hidden = true;
+    }
+  }
+
+  function renderLoadError(message) {
+    state.loadError = message;
+    dom.galleryGrid.hidden = true;
+    dom.emptyState.hidden = true;
+    if (dom.errorState) {
+      dom.errorStateDesc.textContent =
+        message || "네트워크 연결 상태를 확인한 후 다시 시도해 주세요.";
+      dom.errorState.hidden = false;
     }
   }
 
   function subscribeToPosts() {
+    state.loadError = null;
     setLoading(true);
     if (typeof state.unsubscribePosts === "function") {
       state.unsubscribePosts();
@@ -185,14 +212,22 @@
     state.unsubscribePosts = storageService.subscribePosts(
       (posts) => {
         state.posts = posts;
+        state.loadError = null;
+        if (dom.errorState) dom.errorState.hidden = true;
         setLoading(false);
         renderGallery();
         syncOpenDetailModal();
       },
       (error) => {
+        const message =
+          (error && error.message) || "게시글을 불러오는 중 오류가 발생했습니다.";
         setLoading(false);
-        renderGallery();
-        showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.");
+        if (state.posts.length === 0) {
+          renderLoadError(message);
+        } else {
+          renderGallery();
+        }
+        showToast(message, "error");
       }
     );
   }
@@ -431,6 +466,9 @@
     if (modalEl === dom.authModal && state.isAuthSubmitting) {
       return;
     }
+    if (modalEl === dom.confirmModal && state.isDeleting) {
+      return;
+    }
 
     modalEl.hidden = true;
 
@@ -514,7 +552,7 @@
       openModal(dom.detailModal);
     } catch (error) {
       console.error("게시글 상세 조회 실패:", error);
-      showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.");
+      showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.", "error");
     }
   }
 
@@ -578,7 +616,7 @@
       dom.titleInput.focus();
     } catch (error) {
       console.error("수정할 게시글 조회 실패:", error);
-      showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.");
+      showToast(error.message || "게시글을 불러오는 중 오류가 발생했습니다.", "error");
     }
   }
 
@@ -593,29 +631,49 @@
     const content = dom.contentInput.value.trim();
 
     if (!postId && !authService.canCreatePost()) {
-      showToast("로그인한 사용자만 게시글을 작성할 수 있습니다.");
+      showToast("로그인한 사용자만 게시글을 작성할 수 있습니다.", "error");
       closeModal(dom.formModal);
       openAuthModal("login");
       return;
     }
 
-    let isValid = true;
+    if (postId) {
+      const targetPost = state.posts.find((item) => item.id === postId);
+      if (targetPost && !authService.canEditPost(targetPost)) {
+        showToast("본인이 작성한 게시글만 수정할 수 있습니다.", "error");
+        closeModal(dom.formModal);
+        return;
+      }
+      if (!authService.canCreatePost()) {
+        showToast("로그인한 사용자만 게시글을 수정할 수 있습니다.", "error");
+        closeModal(dom.formModal);
+        openAuthModal("login");
+        return;
+      }
+    }
+
+    let firstInvalidEl = null;
     if (!title) {
       dom.titleError.hidden = false;
-      isValid = false;
+      firstInvalidEl = firstInvalidEl || dom.titleInput;
     }
     if (!content) {
       dom.contentError.hidden = false;
-      isValid = false;
+      firstInvalidEl = firstInvalidEl || dom.contentInput;
     }
 
-    if (!isValid) return;
+    if (firstInvalidEl) {
+      firstInvalidEl.focus();
+      return;
+    }
 
     const defaultBtnLabel = postId ? "수정 완료" : "등록하기";
     const hasNewFile = Boolean(state.selectedFile);
+    let isUploadingStage = false;
 
     try {
       if (hasNewFile) {
+        isUploadingStage = true;
         setFormSubmitting(true, "이미지 업로드 중...");
         setUploadProgress(true, 0, "Cloudinary에 이미지를 업로드하는 중...");
       } else {
@@ -635,6 +693,7 @@
           setUploadProgress(true, percent, statusText);
         },
       });
+      isUploadingStage = false;
 
       dom.submitPostBtn.textContent = "저장 중...";
       const currentUser = authService.getCurrentUser();
@@ -654,7 +713,7 @@
           populateDetailModal(updated);
           openModal(dom.detailModal);
         } else {
-          showToast("수정할 게시글을 찾을 수 없습니다.");
+          showToast("수정할 게시글을 찾을 수 없습니다.", "error");
         }
       } else {
         await storageService.createPost({
@@ -674,10 +733,10 @@
     } catch (error) {
       console.error("게시글 저장 실패:", error);
       const errorMessage = error.message || "게시글 저장 중 오류가 발생했습니다.";
-      if (hasNewFile) {
+      if (isUploadingStage) {
         showImageError(errorMessage);
       }
-      showToast(errorMessage);
+      showToast(errorMessage, "error");
     } finally {
       setFormSubmitting(false, defaultBtnLabel);
       setUploadProgress(false);
@@ -699,17 +758,19 @@
   }
 
   async function handleConfirmDelete() {
-    if (!state.activePostId) return;
+    if (!state.activePostId || state.isDeleting) return;
     const post = state.posts.find((item) => item.id === state.activePostId);
     if (!authService.canDeletePost(post)) {
       closeModal(dom.confirmModal);
-      showToast("본인이 작성한 게시글만 삭제할 수 있습니다.");
+      showToast("본인이 작성한 게시글만 삭제할 수 있습니다.", "error");
       return;
     }
 
     try {
+      state.isDeleting = true;
       dom.confirmDeleteBtn.disabled = true;
       const deleted = await storageService.deletePost(state.activePostId);
+      state.isDeleting = false;
       if (deleted) {
         state.activePostId = null;
         closeModal(dom.confirmModal);
@@ -722,8 +783,9 @@
       }
     } catch (error) {
       console.error("게시글 삭제 실패:", error);
-      showToast(error.message || "게시글 삭제 중 오류가 발생했습니다.");
+      showToast(error.message || "게시글 삭제 중 오류가 발생했습니다.", "error");
     } finally {
+      state.isDeleting = false;
       dom.confirmDeleteBtn.disabled = false;
     }
   }
@@ -796,32 +858,37 @@
     const password = dom.authPasswordInput.value;
     const passwordConfirm = dom.authPasswordConfirmInput.value;
 
-    let isValid = true;
+    let firstInvalidEl = null;
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!email || !emailPattern.test(email)) {
       dom.authEmailError.hidden = false;
-      isValid = false;
+      firstInvalidEl = firstInvalidEl || dom.authEmailInput;
     }
     if (!password || password.length < 6) {
       dom.authPasswordError.hidden = false;
-      isValid = false;
+      firstInvalidEl = firstInvalidEl || dom.authPasswordInput;
     }
     if (isSignup && password !== passwordConfirm) {
       dom.authPasswordConfirmError.hidden = false;
-      isValid = false;
+      firstInvalidEl = firstInvalidEl || dom.authPasswordConfirmInput;
     }
 
-    if (!isValid) return;
+    if (firstInvalidEl) {
+      firstInvalidEl.focus();
+      return;
+    }
 
     const defaultLabel = isSignup ? "가입하기" : "로그인";
     try {
       setAuthSubmitting(true, isSignup ? "가입 중..." : "로그인 중...");
       if (isSignup) {
         await authService.signUpWithEmail(email, password, name);
+        setAuthSubmitting(false, defaultLabel);
         closeModal(dom.authModal);
         showToast("회원가입이 완료되었습니다.");
       } else {
         await authService.signInWithEmail(email, password);
+        setAuthSubmitting(false, defaultLabel);
         closeModal(dom.authModal);
         showToast("로그인되었습니다.");
       }
@@ -841,7 +908,7 @@
       showToast("로그아웃되었습니다.");
     } catch (error) {
       console.error("로그아웃 실패:", error);
-      showToast(error.message || "로그아웃 중 오류가 발생했습니다.");
+      showToast(error.message || "로그아웃 중 오류가 발생했습니다.", "error");
     } finally {
       dom.logoutBtn.disabled = false;
     }
@@ -851,15 +918,17 @@
      토스트 알림
      ========================================================================== */
 
-  function showToast(message) {
+  function showToast(message, type = "default") {
     if (state.toastTimer) {
       clearTimeout(state.toastTimer);
     }
+    const isError = type === "error";
     dom.toast.textContent = message;
+    dom.toast.classList.toggle("toast-error", isError);
     dom.toast.hidden = false;
     state.toastTimer = setTimeout(() => {
       dom.toast.hidden = true;
-    }, 3000);
+    }, isError ? 4500 : 3000);
   }
 
   /* ==========================================================================
@@ -898,6 +967,9 @@
     // 새 글 작성 버튼
     dom.openCreateBtn.addEventListener("click", openCreateModal);
     dom.emptyCreateBtn.addEventListener("click", openCreateModal);
+    if (dom.retryLoadBtn) {
+      dom.retryLoadBtn.addEventListener("click", subscribeToPosts);
+    }
 
     // 샘플 데이터 복원 버튼
     dom.restoreSampleBtn.addEventListener("click", async () => {
@@ -913,7 +985,7 @@
         showToast("샘플 게시글이 복원되었습니다.");
       } catch (error) {
         console.error("샘플 데이터 복원 실패:", error);
-        showToast(error.message || "샘플 게시글을 불러오지 못했습니다.");
+        showToast(error.message || "샘플 게시글을 불러오지 못했습니다.", "error");
       } finally {
         dom.restoreSampleBtn.disabled = false;
       }

@@ -2,32 +2,70 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isPostOwner() {
+      return isSignedIn()
+        && ('authorId' in resource.data)
+        && resource.data.authorId is string
+        && resource.data.authorId == request.auth.uid;
+    }
+
+    function isValidPostContent(data) {
+      return data.title is string
+        && data.title.trim().size() > 0
+        && data.title.size() <= 80
+        && data.content is string
+        && data.content.trim().size() > 0
+        && data.content.size() <= 2000
+        && data.imageUrl is string
+        && data.imageUrl.size() <= 2000
+        && (data.imagePublicId == null || data.imagePublicId is string);
+    }
+
     match /posts/{postId} {
       // 로그인하지 않아도 게시글 조회 가능
       allow read: if true;
 
       // 로그인한 사용자만 게시글 작성 가능 + 본인 UID로만 authorId 저장 가능
-      allow create: if request.auth != null
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'title',
+          'content',
+          'imageUrl',
+          'imagePublicId',
+          'authorId',
+          'authorName',
+          'authorEmail',
+          'createdAt',
+          'updatedAt'
+        ])
         && request.resource.data.authorId == request.auth.uid
-        && request.resource.data.title is string
-        && request.resource.data.title.size() > 0
-        && request.resource.data.content is string
-        && request.resource.data.content.size() > 0;
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() <= 50
+        && request.resource.data.authorEmail is string
+        && request.resource.data.authorEmail.size() <= 254
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt == null
+        && isValidPostContent(request.resource.data);
 
-      // 본인이 작성한 게시글만 수정 가능 (authorId 변경 불가)
-      allow update: if request.auth != null
-        && resource.data.authorId != null
-        && resource.data.authorId == request.auth.uid
+      // 본인이 작성한 게시글만 수정 가능 (authorId, authorName, authorEmail, createdAt 변경 불가)
+      allow update: if isPostOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title',
+          'content',
+          'imageUrl',
+          'imagePublicId',
+          'updatedAt'
+        ])
         && request.resource.data.authorId == resource.data.authorId
-        && request.resource.data.title is string
-        && request.resource.data.title.size() > 0
-        && request.resource.data.content is string
-        && request.resource.data.content.size() > 0;
+        && request.resource.data.updatedAt is timestamp
+        && isValidPostContent(request.resource.data);
 
       // 본인이 작성한 게시글만 삭제 가능
-      allow delete: if request.auth != null
-        && resource.data.authorId != null
-        && resource.data.authorId == request.auth.uid;
+      allow delete: if isPostOwner();
     }
   }
 }

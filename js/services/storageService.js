@@ -47,16 +47,39 @@
 
   function toFriendlyError(error, fallbackMessage) {
     const code = error && error.code ? String(error.code) : "";
+    const message = error && error.message ? String(error.message) : "";
+
     if (code === "permission-denied") {
       return new Error("접근 권한이 없습니다. 로그인 상태 또는 작성자 권한을 확인해 주세요.");
     }
-    if (code === "unavailable") {
+    if (code === "unauthenticated") {
+      return new Error("로그인이 필요합니다. 다시 로그인한 후 시도해 주세요.");
+    }
+    if (code === "unavailable" || /offline/i.test(message)) {
       return new Error("Firestore 서버에 연결할 수 없습니다. 네트워크 상태를 확인해 주세요.");
+    }
+    if (code === "deadline-exceeded") {
+      return new Error("서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.");
+    }
+    if (code === "resource-exhausted") {
+      return new Error("요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.");
     }
     if (code === "not-found") {
       return new Error("요청한 게시글을 찾을 수 없습니다.");
     }
-    return new Error((error && error.message) || fallbackMessage);
+    if (code === "invalid-argument") {
+      return new Error("입력값이 올바르지 않습니다. 제목과 내용을 다시 확인해 주세요.");
+    }
+    if (code === "failed-precondition") {
+      return new Error("데이터베이스 설정을 확인해 주세요.");
+    }
+    if (code === "aborted" || code === "cancelled") {
+      return new Error("요청이 중단되었습니다. 다시 시도해 주세요.");
+    }
+    if (/Firebase SDK/i.test(message)) {
+      return new Error(message);
+    }
+    return new Error(fallbackMessage || "데이터 처리 중 오류가 발생했습니다.");
   }
 
   const storageService = {

@@ -30,7 +30,7 @@
       </div>
 
       <div class="header-actions">
-        <div id="authSlot" class="auth-slot">
+        <div id="authSlot" class="auth-slot is-loading">
           <div id="authLoggedOut" class="auth-actions">
             <button type="button" id="openLoginBtn" class="btn btn-secondary btn-sm">로그인</button>
             <button type="button" id="openSignupBtn" class="btn btn-secondary btn-sm">회원가입</button>
@@ -92,6 +92,22 @@
       <div class="empty-state-actions">
         <button type="button" id="emptyCreateBtn" class="btn btn-primary">첫 글 작성하기</button>
         <button type="button" id="restoreSampleBtn" class="btn btn-secondary">샘플 데이터 복원</button>
+      </div>
+    </section>
+
+    <!-- 게시글 불러오기 실패 시 오류 상태 -->
+    <section id="errorState" class="error-state" role="alert" hidden>
+      <div class="error-state-icon" aria-hidden="true">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+      </div>
+      <h3 class="error-state-title">게시글을 불러오지 못했습니다</h3>
+      <p id="errorStateDesc" class="error-state-desc">네트워크 연결 상태를 확인한 후 다시 시도해 주세요.</p>
+      <div class="empty-state-actions">
+        <button type="button" id="retryLoadBtn" class="btn btn-primary">다시 시도</button>
       </div>
     </section>
   </main>

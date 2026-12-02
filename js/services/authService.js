@@ -10,6 +10,7 @@
   let currentUser = null;
   const authListeners = new Set();
   let initialized = false;
+  let authReady = false;
 
   function getDisplayName(user) {
     if (!user) return "";
@@ -44,11 +45,12 @@
 
   function ensureAuthListener() {
     if (initialized) return;
-    initialized = true;
     const auth = firebaseService.getAuth();
+    initialized = true;
     currentUser = auth.currentUser || null;
     auth.onAuthStateChanged((user) => {
       currentUser = user || null;
+      authReady = true;
       notifyListeners();
     });
   }
@@ -59,12 +61,15 @@
       case "auth/email-already-in-use":
         return new Error("이미 가입된 이메일 주소입니다.");
       case "auth/invalid-email":
+      case "auth/missing-email":
         return new Error("올바른 이메일 형식이 아닙니다.");
       case "auth/weak-password":
+      case "auth/missing-password":
         return new Error("비밀번호는 최소 6자 이상이어야 합니다.");
       case "auth/user-not-found":
       case "auth/wrong-password":
       case "auth/invalid-credential":
+      case "auth/invalid-login-credentials":
         return new Error("이메일 또는 비밀번호가 올바르지 않습니다.");
       case "auth/too-many-requests":
         return new Error("요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
@@ -74,8 +79,10 @@
         return new Error("Firebase Console에서 이메일/비밀번호 로그인을 활성화해 주세요.");
       case "auth/user-disabled":
         return new Error("비활성화된 계정입니다. 관리자에게 문의해 주세요.");
+      case "auth/internal-error":
+        return new Error("인증 서버에서 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
       default:
-        return new Error((error && error.message) || fallbackMessage);
+        return new Error(fallbackMessage || "인증 처리 중 오류가 발생했습니다.");
     }
   }
 
@@ -86,10 +93,16 @@
       }
       ensureAuthListener();
       authListeners.add(callback);
-      callback(formatAuthUser(currentUser));
+      if (authReady) {
+        callback(formatAuthUser(currentUser));
+      }
       return () => {
         authListeners.delete(callback);
       };
+    },
+
+    isAuthReady() {
+      return authReady;
     },
 
     getCurrentUser() {

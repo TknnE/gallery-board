@@ -39,6 +39,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -145,6 +149,10 @@ textarea {
 .auth-slot {
   display: flex;
   align-items: center;
+}
+
+.auth-slot.is-loading {
+  visibility: hidden;
 }
 
 .auth-actions,
@@ -581,6 +589,39 @@ textarea {
   flex-wrap: wrap;
 }
 
+.error-state {
+  text-align: center;
+  padding: 64px 24px;
+  background-color: var(--bg-surface);
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-lg);
+}
+
+.error-state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background-color: var(--danger-soft);
+  color: var(--danger);
+  margin-bottom: 14px;
+}
+
+.error-state-title {
+  margin: 0 0 8px;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.error-state-desc {
+  margin: 0 0 22px;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+}
+
 /* ==========================================================================
    Footer
    ========================================================================== */
@@ -628,7 +669,9 @@ textarea {
   position: relative;
   width: 100%;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background-color: var(--bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -831,6 +874,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-left: auto;
 }
 
 /* Form Modal */
@@ -1110,14 +1154,20 @@ textarea {
   right: 24px;
   bottom: 24px;
   z-index: 200;
+  max-width: min(420px, calc(100vw - 32px));
   padding: 12px 18px;
   border-radius: var(--radius-sm);
   background-color: #111827;
   color: #ffffff;
   font-size: 0.88rem;
   font-weight: 500;
+  line-height: 1.45;
   box-shadow: var(--shadow-md);
   animation: slideUp 0.2s ease-out;
+}
+
+.toast.toast-error {
+  background-color: #991b1b;
 }
 
 .toast[hidden] {
@@ -1168,7 +1218,25 @@ textarea {
   }
 
   .header-inner {
-    min-height: 64px;
+    flex-wrap: wrap;
+    row-gap: 10px;
+    min-height: 60px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .brand {
+    gap: 10px;
+  }
+
+  .brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .brand-title {
+    font-size: 1.08rem;
   }
 
   .brand-subtitle {
@@ -1176,16 +1244,34 @@ textarea {
   }
 
   .header-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .auth-slot {
+    min-width: 0;
+  }
+
+  .auth-actions,
+  .auth-user {
     gap: 6px;
+    min-width: 0;
   }
 
   .user-chip {
-    max-width: 112px;
+    max-width: 132px;
   }
 
   #openCreateBtn {
     padding: 8px 12px;
     font-size: 0.84rem;
+    flex-shrink: 0;
+  }
+
+  .gallery-toolbar {
+    flex-wrap: wrap;
+    margin-bottom: 16px;
   }
 
   .auth-tabs {
@@ -1198,8 +1284,20 @@ textarea {
     gap: 16px;
   }
 
+  .loading-state,
+  .empty-state,
+  .error-state {
+    padding: 48px 18px;
+  }
+
   .modal-backdrop {
-    padding: 12px;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .modal-close,
+  .modal-close-inline {
+    width: 40px;
+    height: 40px;
   }
 
   .modal-header,
@@ -1209,14 +1307,28 @@ textarea {
     padding-right: 18px;
   }
 
+  .detail-title {
+    font-size: 1.24rem;
+  }
+
   .modal-footer {
     padding-left: 18px;
     padding-right: 18px;
   }
 
+  .detail-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   .post-form .modal-footer {
     margin-left: -18px;
     margin-right: -18px;
+  }
+
+  .form-input,
+  .form-textarea {
+    font-size: 1rem;
   }
 
   .upload-dropzone {
@@ -1226,7 +1338,8 @@ textarea {
   .toast {
     left: 16px;
     right: 16px;
-    bottom: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    max-width: none;
     text-align: center;
   }
 }
